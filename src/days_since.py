@@ -52,6 +52,13 @@ def main():
         action="store_true",
         help="List available backups and exit",
     )
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=["csv", "json", "all"],
+        default="csv",
+        help="Output format (default: csv); 'all' writes both",
+    )
     args = parser.parse_args()
 
     backups = find_backups(args.backup_dir)
@@ -127,7 +134,19 @@ def main():
         print("  Parsing realm file...", flush=True)
         # stderr flows to terminal so progress/errors from node are visible
         result = subprocess.run(
-            ["node", str(export_js), str(tmp_realm), "--output-dir", str(output_dir)],
+            [
+                "node",
+                str(export_js),
+                str(tmp_realm),
+                "--output-dir",
+                str(output_dir),
+                "--format",
+                args.format,
+                "--device-name",
+                info["device_name"],
+                "--product-type",
+                info["product_type"],
+            ],
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -137,8 +156,10 @@ def main():
 
         out = json.loads(result.stdout)
         print(f"\nExported {out['rows']} resets across {out['counters']} counters")
-        print(f"  CSV:  {out['csvPath']}")
-        print(f"  JSON: {out['jsonPath']}")
+        if out.get("csvPath"):
+            print(f"  CSV:  {out['csvPath']}")
+        if out.get("jsonPath"):
+            print(f"  JSON: {out['jsonPath']}")
 
     finally:
         if tmp_realm is not None:

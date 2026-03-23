@@ -15,6 +15,13 @@ async function main() {
   const realmPath = args[0];
   const outDirIdx = args.indexOf("--output-dir");
   const outputDir = outDirIdx >= 0 ? args[outDirIdx + 1] : "./out";
+  const formatIdx = args.indexOf("--format");
+  const format = formatIdx >= 0 ? args[formatIdx + 1] : "all";
+  const deviceNameIdx = args.indexOf("--device-name");
+  const deviceSlug = deviceNameIdx >= 0 ? args[deviceNameIdx + 1].toLowerCase().replace(/\s+/g, "-") : null;
+  const productTypeIdx = args.indexOf("--product-type");
+  const productType = productTypeIdx >= 0 ? args[productTypeIdx + 1] : null;
+  const deviceSuffix = deviceSlug && productType ? `.${deviceSlug}.${productType}` : "";
 
   if (!realmPath) {
     process.stderr.write("Usage: node src/export.js <realm-path> [--output-dir <dir>]\n");
@@ -87,21 +94,26 @@ async function main() {
 
   fs.mkdirSync(outputDir, { recursive: true });
 
-  // Write CSV
-  const csvPath = path.join(outputDir, `${stamp}.days-since.csv`);
-  const fields = ["counterId", "counterName", "counterColor", "counterOrder", "counterUnit", "resetDate", "resetNote"];
-  const csvLines = [
-    fields.join(","),
-    ...rows.map((r) =>
-      fields.map((f) => `"${String(r[f]).replace(/"/g, '""')}"`)
-        .join(",")
-    ),
-  ];
-  fs.writeFileSync(csvPath, csvLines.join("\n") + "\n");
+  let csvPath = null;
+  let jsonPath = null;
 
-  // Write JSON (nested: counters → resets)
-  const jsonPath = path.join(outputDir, `${stamp}.days-since.json`);
-  fs.writeFileSync(jsonPath, JSON.stringify({ exportedAt: now.toISOString(), counters: counterSnapshots }, null, 2) + "\n");
+  if (format === "csv" || format === "all") {
+    csvPath = path.join(outputDir, `${stamp}.days-since${deviceSuffix}.csv`);
+    const fields = ["counterId", "counterName", "counterColor", "counterOrder", "counterUnit", "resetDate", "resetNote"];
+    const csvLines = [
+      fields.join(","),
+      ...rows.map((r) =>
+        fields.map((f) => `"${String(r[f]).replace(/"/g, '""')}"`)
+          .join(",")
+      ),
+    ];
+    fs.writeFileSync(csvPath, csvLines.join("\n") + "\n");
+  }
+
+  if (format === "json" || format === "all") {
+    jsonPath = path.join(outputDir, `${stamp}.days-since${deviceSuffix}.json`);
+    fs.writeFileSync(jsonPath, JSON.stringify({ exportedAt: now.toISOString(), counters: counterSnapshots }, null, 2) + "\n");
+  }
 
   process.stdout.write(
     JSON.stringify({ csvPath, jsonPath, rows: rows.length, counters: n }) + "\n"

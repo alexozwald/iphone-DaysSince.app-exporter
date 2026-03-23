@@ -4,39 +4,38 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project does
 
-Extracts habit-tracker data from the "Days Since" iOS app (`npetrova.DaysSince`) out of an encrypted iPhone backup, bypassing the app's paid export feature. The pipeline is:
+Extracts habit-tracker data from the "Days Since" iOS app (`npetrova.DaysSince`) out of an iPhone backup, bypassing the app's paid export feature.
 
-1. **`src/extract.py`** — Decrypts the iPhone backup and pulls the app's files (including `data.realm`) into `raw/extracted/`
-2. **Realm Studio** (manual step) — Open `raw/extracted/data.realm` in the GUI app and export to `raw/Realm.data.json`
-3. **`src/parse_export.py`** — Parses the Realm Studio JSON export into a clean CSV at `out/days-since-export.csv`
+The sole CLI is `export-dayssinceapp` (`src/days_since.py`). It:
+1. Finds and decrypts the iPhone backup
+2. Extracts `data.realm` from the app's backup domain
+3. Reads the Realm file directly via Node.js (`src/export.js` using `realm@12`)
+4. Writes timestamped `YYYYMMDD_HHMMSS.days-since.{csv,json}` to `./out/`
+
+`src/extract.py` is a separate diagnostic utility — it dumps *all* files from the app's backup domain to `raw/extracted/`. Useful for exploration but not part of the main pipeline.
 
 ## Commands
 
 ```bash
-# Step 1: extract app files from encrypted iPhone backup
-uv run src/extract.py                   # writes to raw/extracted/ by default
-uv run src/extract.py --output raw/extracted
+# Main export
+uv run export-dayssinceapp                    # auto-detects backup, prompts for password
+uv run export-dayssinceapp -p mypass          # pass password directly
+uv run export-dayssinceapp -f csv             # CSV only (default); also: json, all
+uv run export-dayssinceapp --list-backups     # show available backups
 
-# Step 3: parse Realm Studio JSON export → CSV
-uv run src/parse_export.py              # reads raw/Realm.data.json, writes out/days-since-export.csv
+# Diagnostic: dump all app files from backup
+uv run src/extract.py                         # writes to raw/extracted/
 ```
-
-## Key constants (hardcoded in src/extract.py)
-
-- `BACKUP_DIR` — path to the iPhone backup on this Mac
-- `APP_DOMAIN` — `AppDomain-npetrova.DaysSince` (the backup domain for the app)
-- Backup password is read from `.env` as `BACKUP_PASS='...'`
-
-## Realm.data.json format
-
-Realm Studio exports a flat JSON array where every object/string is stored once and referenced by its numeric array index (as a string). The schema map is always at `data[0]`. To resolve a value: if it's a digit string `"N"`, the real value is `data[N]`. `CounterSince.resets` is a list-ref that resolves to a list of direct Reset object refs (not the same refs as the top-level Reset table).
 
 ## Layout
 
 ```
-src/           source scripts
-raw/           committed source materials
-  extracted/   files pulled from iPhone backup (data.realm lives here)
-  Realm.data.json  Realm Studio export (input to parse_export.py)
-out/           gitignored generated outputs (.gitkeep keeps dir tracked)
+src/
+  days_since.py   unified CLI entry point (export-dayssinceapp)
+  export.js       Node.js Realm reader, called by days_since.py
+  backup_utils.py shared backup helpers
+  extract.py      diagnostic: dumps all app backup files to raw/extracted/
+raw/
+  extracted/      files pulled from iPhone backup
+out/              gitignored generated outputs (.gitkeep keeps dir tracked)
 ```
