@@ -59,6 +59,11 @@ def main():
         default="csv",
         help="Output format (default: csv); 'all' writes both",
     )
+    parser.add_argument(
+        "--debug-schema",
+        action="store_true",
+        help="Dump full realm schema + a sample CounterSince object to stderr",
+    )
     args = parser.parse_args()
 
     backups = find_backups(args.backup_dir)
@@ -132,21 +137,24 @@ def main():
         output_dir.mkdir(parents=True, exist_ok=True)
 
         print("  Parsing realm file...", flush=True)
+        node_args = [
+            "node",
+            str(export_js),
+            str(tmp_realm),
+            "--output-dir",
+            str(output_dir),
+            "--format",
+            args.format,
+            "--device-name",
+            info["device_name"],
+            "--product-type",
+            info["product_type"],
+        ]
+        if args.debug_schema:
+            node_args.append("--debug-schema")
         # stderr flows to terminal so progress/errors from node are visible
         result = subprocess.run(
-            [
-                "node",
-                str(export_js),
-                str(tmp_realm),
-                "--output-dir",
-                str(output_dir),
-                "--format",
-                args.format,
-                "--device-name",
-                info["device_name"],
-                "--product-type",
-                info["product_type"],
-            ],
+            node_args,
             stdout=subprocess.PIPE,
             text=True,
         )

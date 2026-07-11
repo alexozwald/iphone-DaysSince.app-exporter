@@ -22,6 +22,7 @@ async function main() {
   const productTypeIdx = args.indexOf("--product-type");
   const productType = productTypeIdx >= 0 ? args[productTypeIdx + 1] : null;
   const deviceSuffix = deviceSlug && productType ? `.${deviceSlug}.${productType}` : "";
+  const debugSchema = args.includes("--debug-schema");
 
   if (!realmPath) {
     process.stderr.write("Usage: node src/export.js <realm-path> [--output-dir <dir>]\n");
@@ -38,6 +39,31 @@ async function main() {
     process.stderr.write(`  ${schema.name}: ${count} rows\n`);
   }
 
+  if (debugSchema) {
+    process.stderr.write("\n--- DEBUG: full schema ---\n");
+    process.stderr.write(JSON.stringify(realm.schema, null, 2) + "\n");
+
+    const sample = realm.objects("CounterSince")[0];
+    if (sample) {
+      process.stderr.write("\n--- DEBUG: sample CounterSince raw keys/values ---\n");
+      const schemaDef = realm.schema.find((s) => s.name === "CounterSince");
+      const propNames = Object.keys(schemaDef.properties);
+      for (const p of propNames) {
+        let val;
+        try {
+          val = sample[p];
+          if (val && typeof val === "object" && "length" in val) {
+            val = `<list length=${val.length}>` + (val.length ? " first=" + JSON.stringify(val[0]) : "");
+          }
+        } catch (e) {
+          val = `<error: ${e}>`;
+        }
+        process.stderr.write(`  ${p}: ${JSON.stringify(val)}\n`);
+      }
+    }
+    process.stderr.write("\n--- END DEBUG ---\n\n");
+  }
+
   const countersResults = realm.objects("CounterSince");
   const n = countersResults.length;
 
@@ -46,7 +72,8 @@ async function main() {
   const counterSnapshots = [];
   for (let i = 0; i < n; i++) {
     const c = countersResults[i];
-    const resets = c.resets;
+    // App update renamed this property from "resets" to "realmResets".
+    const resets = c.realmResets;
     const rLen = resets ? resets.length : 0;
     counterSnapshots.push({
       id: c.id ?? null, name: c.name ?? null, color: c.color ?? null,
